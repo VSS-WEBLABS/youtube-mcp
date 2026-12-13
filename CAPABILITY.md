@@ -73,6 +73,11 @@ Each returns a preview and a `confirmToken` first; nothing changes until it is c
 | `yt_update_localizations` | Add, change or remove translated titles and descriptions on a video | 51 |
 | `yt_update_caption` | Publish or unpublish a draft track, or replace its text with caption content (works hosted) | 500 |
 | `yt_undo_last` | Put back the values from the last video, translation or channel edit; `list=true` shows recent edits | 51 |
+| `yt_post_comment` | Post a new top-level comment on a video as your channel | 51 |
+| `yt_manage_sections` | Create, change or delete home tab sections (shelves) | 51 |
+| `yt_watermark` | Set (local image) or remove the branding watermark on all videos | 51 |
+| `yt_set_banner` | Upload a new channel banner (local image) | 101 |
+| `yt_delete_video` | Permanently delete a video, with a strong warning in the preview | 51 |
 
 ### Anything else
 | Tool | What it does |
@@ -80,7 +85,7 @@ Each returns a preview and a `confirmToken` first; nothing changes until it is c
 | `yt_api_request` | Any Data, Analytics or Reporting API endpoint. GET only unless `YT_ENABLE_WRITES=true`. |
 
 ## Local and hosted
-Local (stdio, Claude Code): all 43 tools. Hosted connector (`MCP_TRANSPORT=http`): 40 tools; `yt_set_thumbnail`, `yt_upload_caption` and `yt_upload_video` read local files and are left out. See `skills/youtube-studio/reference/hosting.md`.
+Local (stdio, Claude Code): all 48 tools. Hosted connector (`MCP_TRANSPORT=http`): 44 tools; `yt_set_thumbnail`, `yt_upload_caption`, `yt_upload_video` and `yt_set_banner` read local files and are left out, and `yt_watermark` can only remove a watermark there. See `skills/youtube-studio/reference/hosting.md`.
 
 ## Safety rules Claude follows
 - Never reads the OAuth client or token; only the server loads them.

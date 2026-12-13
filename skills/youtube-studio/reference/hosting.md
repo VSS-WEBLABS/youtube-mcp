@@ -17,7 +17,7 @@ Claude ──(our OAuth: DCR + PKCE)──▶ your server ──(Google OAuth, o
 - Each MCP request runs as the signed-in user, with a fresh stateless server.
 - If Google revokes the sign-in (or the 7-day Testing limit hits), the server drops it and answers 401, and Claude
   asks you to reconnect.
-- Tools that read local files (`yt_set_thumbnail`, `yt_upload_caption`, `yt_upload_video`) are not offered here.
+- Tools that read local files (`yt_set_thumbnail`, `yt_upload_caption`, `yt_upload_video`, `yt_set_banner`) are not offered here, and `yt_watermark` can only remove a watermark. `yt_update_caption` takes caption text, so it works here.
 
 ## 1. Google Cloud
 

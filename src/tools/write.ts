@@ -911,4 +911,288 @@ export function registerWriteTools(server: McpServer) {
       });
     },
   );
+
+  defineTool(
+    server,
+    "yt_post_comment",
+    {
+      title: "Post a comment on a video",
+      description:
+        "Post a new top-level comment on a video, as the signed-in channel (to answer an existing comment, use yt_reply_comment). " +
+        "The comment is public. Two-step: preview, then confirmToken after the user's yes. 50 units (+1 to read).",
+      inputSchema: { videoId, text: z.string().min(1).max(10_000), confirmToken },
+      annotations: WRITE,
+    },
+    async (a) => {
+      requireScope(SCOPE.forceSsl, "--write");
+      let v: any;
+      return confirmed(
+        "yt_post_comment",
+        a,
+        async () => {
+          charge({ method: "videos.list", units: COST.list });
+          v = (await data().videos.list({ part: ["snippet", "status"], id: [a.videoId] })).data.items?.[0];
+          if (!v) throw new Error(`No public or own video ${a.videoId}.`);
+          const warnings = ["This is posted publicly under your channel's name."];
+          if (v.status?.privacyStatus === "private") warnings.push("The video is private, so YouTube may refuse the comment.");
+          return { action: `Comment on "${v.snippet?.title}"`, before: { video: v.snippet?.title, channel: v.snippet?.channelTitle }, after: { text: a.text }, quotaUnits: COST.write + COST.list, warnings };
+        },
+        async () => {
+          charge({ method: "commentThreads.insert", units: COST.write, write: true });
+          const res = await data().commentThreads.insert({
+            part: ["snippet"],
+            requestBody: { snippet: { channelId: v.snippet?.channelId, videoId: a.videoId, topLevelComment: { snippet: { textOriginal: a.text } } } },
+          });
+          return { commentId: res.data.snippet?.topLevelComment?.id, threadId: res.data.id };
+        },
+      );
+    },
+  );
+
+  defineTool(
+    server,
+    "yt_manage_sections",
+    {
+      title: "Edit the channel home tab sections",
+      description:
+        "Create, change or delete a section (shelf) on the channel's home tab, such as a playlist shelf or popular uploads. " +
+        "Sections are listed by yt_list_sections. Two-step: preview, then confirmToken after the user's yes. 50 units (+1 to read).",
+      inputSchema: {
+        action: z.enum(["create", "update", "delete"]),
+        sectionId: z.string().optional().describe("For update and delete"),
+        type: z
+          .enum(["singlePlaylist", "multiplePlaylists", "popularUploads", "recentUploads", "allPlaylists", "multipleChannels", "subscriptions", "completedEvents", "liveEvents", "upcomingEvents"])
+          .optional()
+          .describe("Required to create"),
+        title: z.string().max(100).optional().describe("Needed for multiplePlaylists and multipleChannels"),
+        playlists: z.array(z.string()).optional().describe("Playlist IDs: one for singlePlaylist, several for multiplePlaylists"),
+        channels: z.array(z.string()).optional().describe("Channel IDs for multipleChannels"),
+        position: z.number().int().min(0).optional().describe("0 is the top"),
+        confirmToken,
+      },
+      annotations: DESTRUCTIVE,
+    },
+    async (a) => {
+      requireScope(SCOPE.forceSsl, "--write");
+      if (a.action !== "create" && !a.sectionId) throw new Error("Pass sectionId for update and delete (from yt_list_sections).");
+      if (a.action === "create" && !a.type) throw new Error("Pass type to create a section.");
+      let existing: any;
+      const build = (base: any) => {
+        const type = a.type ?? base?.snippet?.type;
+        const snippet: any = { type, position: a.position ?? base?.snippet?.position };
+        const title = a.title ?? base?.snippet?.title;
+        if (title) snippet.title = title;
+        const contentDetails: any = {};
+        const playlists = a.playlists ?? base?.contentDetails?.playlists;
+        const channels = a.channels ?? base?.contentDetails?.channels;
+        if (playlists?.length) contentDetails.playlists = playlists;
+        if (channels?.length) contentDetails.channels = channels;
+        const problems: string[] = [];
+        if (type === "singlePlaylist" && contentDetails.playlists?.length !== 1) problems.push("singlePlaylist needs exactly one playlist.");
+        if (type === "multiplePlaylists" && !(contentDetails.playlists?.length > 1)) problems.push("multiplePlaylists needs two or more playlists.");
+        if (type === "multipleChannels" && !contentDetails.channels?.length) problems.push("multipleChannels needs channels.");
+        if ((type === "multiplePlaylists" || type === "multipleChannels") && !snippet.title) problems.push(`${type} needs a title.`);
+        return { snippet, contentDetails, problems };
+      };
+      return confirmed(
+        "yt_manage_sections",
+        a,
+        async () => {
+          charge({ method: "channelSections.list", units: COST.list });
+          const all = (await data().channelSections.list({ part: ["snippet", "contentDetails"], mine: true })).data.items ?? [];
+          const shape = (x: any) => ({ id: x.id, type: x.snippet?.type, title: x.snippet?.title, position: x.snippet?.position, playlists: x.contentDetails?.playlists, channels: x.contentDetails?.channels });
+          existing = a.sectionId ? all.find((x) => x.id === a.sectionId) : undefined;
+          if (a.sectionId && !existing) throw new Error("That section isn't on the signed-in channel's home tab.");
+          if (a.action === "delete") {
+            return { action: `Delete the "${existing.snippet?.title ?? existing.snippet?.type}" section`, before: shape(existing), after: null, quotaUnits: COST.write + COST.list, warnings: ["The playlists and videos in it stay; only the shelf is removed."] };
+          }
+          const next = build(existing);
+          return {
+            action: a.action === "create" ? `Add a ${next.snippet.type} section to the home tab` : `Change the "${existing.snippet?.title ?? existing.snippet?.type}" section`,
+            before: a.action === "create" ? { sections: all.map(shape) } : shape(existing),
+            after: { ...next.snippet, ...next.contentDetails },
+            quotaUnits: COST.write + COST.list,
+            warnings: next.problems,
+          };
+        },
+        async () => {
+          if (a.action === "delete") {
+            charge({ method: "channelSections.delete", units: COST.write, write: true });
+            await data().channelSections.delete({ id: a.sectionId });
+            return { deleted: a.sectionId };
+          }
+          const next = build(existing);
+          if (next.problems.length) throw new Error(`Not applied: ${next.problems.join(" ")}`);
+          const requestBody: any = { snippet: next.snippet, ...(Object.keys(next.contentDetails).length ? { contentDetails: next.contentDetails } : {}) };
+          const part = ["snippet", ...(requestBody.contentDetails ? ["contentDetails"] : [])];
+          charge({ method: `channelSections.${a.action === "create" ? "insert" : "update"}`, units: COST.write, write: true });
+          const res =
+            a.action === "create"
+              ? await data().channelSections.insert({ part, requestBody })
+              : await data().channelSections.update({ part, requestBody: { ...requestBody, id: a.sectionId } });
+          return { sectionId: res.data.id, type: res.data.snippet?.type, position: res.data.snippet?.position };
+        },
+      );
+    },
+  );
+
+  defineTool(
+    server,
+    "yt_watermark",
+    {
+      title: "Set or remove the channel watermark",
+      description:
+        "Set the branding watermark shown on all your videos (a local square PNG, JPG or GIF under 1 MB, 150x150 recommended; local mode only), " +
+        "or remove it with action=unset. YouTube's API can't show the current watermark. Two-step: preview, then confirmToken after the user's yes. 50 units (+1 to read).",
+      inputSchema: {
+        action: z.enum(["set", "unset"]),
+        imagePath: z.string().optional().describe("For set: local path to the image"),
+        display: z.enum(["entireVideo", "endOfVideo", "customStart"]).default("entireVideo").describe("When the watermark shows"),
+        startSeconds: z.number().int().min(0).optional().describe("For customStart: seconds from the start"),
+        confirmToken,
+      },
+      annotations: WRITE,
+    },
+    async (a) => {
+      requireScope(SCOPE.forceSsl, "--write");
+      let img: ReturnType<typeof localFile> | undefined;
+      let fileHash = "";
+      if (a.action === "set") {
+        if (hosted()) throw new Error("Setting a watermark reads a local image, so it only works from Claude Code on your computer. Removing one works here.");
+        if (!a.imagePath) throw new Error("Pass imagePath to set a watermark.");
+        img = localFile(a.imagePath, [".png", ".jpg", ".jpeg", ".gif"], 1024 * 1024);
+        fileHash = (await import("node:crypto")).createHash("sha256").update(fs.readFileSync(img.file)).digest("hex").slice(0, 16);
+      }
+      const timing =
+        a.display === "endOfVideo"
+          ? { type: "offsetFromEnd", offsetMs: "15000" }
+          : a.display === "customStart"
+            ? { type: "offsetFromStart", offsetMs: String((a.startSeconds ?? 0) * 1000) }
+            : { type: "offsetFromStart", offsetMs: "0" };
+      let channelId = "";
+      return confirmed(
+        "yt_watermark",
+        { ...a, fileHash },
+        async () => {
+          charge({ method: "channels.list", units: COST.list });
+          const ch = (await data().channels.list({ part: ["snippet"], mine: true })).data.items?.[0];
+          if (!ch?.id) throw new Error("The signed-in account has no YouTube channel.");
+          channelId = ch.id;
+          return {
+            action: a.action === "set" ? `Set the watermark on every video of "${ch.snippet?.title}"` : `Remove the watermark from "${ch.snippet?.title}"`,
+            before: { channel: ch.snippet?.title },
+            after: a.action === "set" ? { file: img!.name, bytes: img!.size, shows: a.display, ...(a.display === "customStart" ? { fromSecond: a.startSeconds ?? 0 } : {}) } : null,
+            quotaUnits: COST.write + COST.list,
+            warnings: ["This applies to all your videos at once. YouTube's API can't show the current watermark, so it can't be put back automatically."],
+          };
+        },
+        async () => {
+          charge({ method: `watermarks.${a.action}`, units: COST.write, write: true });
+          if (a.action === "unset") {
+            await data().watermarks.unset({ channelId });
+            return { removed: true };
+          }
+          await data().watermarks.set({
+            channelId,
+            requestBody: { timing, position: { type: "corner", cornerPosition: "topRight" } },
+            media: { mimeType: img!.mime === "application/octet-stream" ? "image/gif" : img!.mime, body: fs.createReadStream(img!.file) },
+          });
+          return { set: true, shows: a.display };
+        },
+      );
+    },
+  );
+
+  // Reads a local file, which in hosted mode would be a file on the server: local (stdio) mode only.
+  if (!hosted()) defineTool(
+    server,
+    "yt_set_banner",
+    {
+      title: "Change the channel banner",
+      description:
+        "Upload a local JPG or PNG (at least 2048x1152, 2560x1440 recommended, max 6 MB) as the channel banner. Two-step: preview, then confirmToken after the user's yes. " +
+        "100 units (+1 to read).",
+      inputSchema: { imagePath: z.string().describe("Local path to the image"), confirmToken },
+      annotations: WRITE,
+    },
+    async (a) => {
+      requireScope(SCOPE.forceSsl, "--write");
+      const img = localFile(a.imagePath, [".jpg", ".jpeg", ".png"], 6 * 1024 * 1024);
+      const fileHash = (await import("node:crypto")).createHash("sha256").update(fs.readFileSync(img.file)).digest("hex").slice(0, 16);
+      let ch: any;
+      return confirmed(
+        "yt_set_banner",
+        { ...a, fileHash },
+        async () => {
+          ({ ch } = await readChannelBranding());
+          return {
+            action: `Replace the banner of "${ch.snippet?.title}"`,
+            before: { banner: ch.brandingSettings?.image?.bannerExternalUrl ?? null },
+            after: { file: img.name, bytes: img.size },
+            quotaUnits: 2 * COST.write + COST.list,
+            warnings: ["Images smaller than 2048x1152 are refused by YouTube. Keep logos and text in the middle 1546x423, the part shown on every device."],
+          };
+        },
+        async () => {
+          charge({ method: "channelBanners.insert", units: COST.write, write: true });
+          const up = await data().channelBanners.insert({ media: { mimeType: img.mime, body: fs.createReadStream(img.file) } });
+          if (!up.data.url) throw new Error("YouTube took the image but returned no banner URL.");
+          charge({ method: "channels.update", units: COST.write, write: true });
+          await data().channels.update({
+            part: ["brandingSettings"],
+            requestBody: { id: ch.id, brandingSettings: { ...(ch.brandingSettings ?? {}), image: { ...(ch.brandingSettings?.image ?? {}), bannerExternalUrl: up.data.url } } },
+          });
+          return { banner: up.data.url };
+        },
+      );
+    },
+  );
+
+  defineTool(
+    server,
+    "yt_delete_video",
+    {
+      title: "Delete a video permanently",
+      description:
+        "Permanently delete one of your videos. This can't be undone: views, comments and the link are gone for good, and the same file can't be re-uploaded " +
+        "to restore them. Consider yt_update_video with privacyStatus=private instead. Two-step: preview, then confirmToken only after the user " +
+        "has read the preview and said yes to deleting this exact video. 50 units (+1 to read).",
+      inputSchema: { videoId, confirmToken },
+      annotations: DESTRUCTIVE,
+    },
+    async (a) => {
+      requireScope(SCOPE.forceSsl, "--write");
+      return confirmed(
+        "yt_delete_video",
+        a,
+        async () => {
+          charge({ method: "videos.list", units: COST.list });
+          const v = (await data().videos.list({ part: ["snippet", "status", "statistics"], id: [a.videoId] })).data.items?.[0];
+          if (!v) throw new Error(`No video ${a.videoId} on the signed-in channel.`);
+          return {
+            action: `PERMANENTLY DELETE "${v.snippet?.title}"`,
+            before: {
+              title: v.snippet?.title,
+              published: v.snippet?.publishedAt,
+              privacy: v.status?.privacyStatus,
+              views: Number(v.statistics?.viewCount ?? 0),
+              likes: Number(v.statistics?.likeCount ?? 0),
+              comments: Number(v.statistics?.commentCount ?? 0),
+            },
+            after: null,
+            quotaUnits: COST.write + COST.list,
+            warnings: [
+              "This can't be undone. The views, likes, comments and link are lost for good.",
+              "Making the video private keeps everything and hides it just as well.",
+            ],
+          };
+        },
+        async () => {
+          charge({ method: "videos.delete", units: COST.write, write: true });
+          await data().videos.delete({ id: a.videoId });
+          return { deleted: a.videoId };
+        },
+      );
+    },
+  );
 }

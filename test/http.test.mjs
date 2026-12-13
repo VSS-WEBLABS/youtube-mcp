@@ -168,7 +168,9 @@ test("full sign-in, MCP call, refresh rotation, code replay", async () => {
     assert.equal(r.status, 200);
     const names = (await r.json()).result.tools.map((x) => x.name);
     assert.ok(names.includes("yt_channel_overview") && names.includes("yt_update_video"));
-    for (const local of ["yt_set_thumbnail", "yt_upload_caption", "yt_upload_video"]) assert.ok(!names.includes(local), `${local} hidden in hosted mode`);
+    for (const t of ["yt_post_comment", "yt_manage_sections", "yt_watermark", "yt_delete_video", "yt_update_caption", "yt_undo_last"]) assert.ok(names.includes(t), `${t} offered in hosted mode`);
+    assert.equal(names.length, 44);
+    for (const local of ["yt_set_thumbnail", "yt_upload_caption", "yt_upload_video", "yt_set_banner"]) assert.ok(!names.includes(local), `${local} hidden in hosted mode`);
 
     const st = await rpc(h, t.json.access_token, "tools/call", { name: "yt_auth_status", arguments: {} });
     const text = (await st.json()).result.content[0].text;

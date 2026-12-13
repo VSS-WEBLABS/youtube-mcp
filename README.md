@@ -11,7 +11,7 @@ Built on Google's official YouTube APIs. The AI can use your YouTube sign-in but
 [![MCP server](https://img.shields.io/badge/MCP-server-6E56CF)](https://modelcontextprotocol.io)
 [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 
-**[Setup guide](#setup-guide)** · [What you can ask](#what-you-can-ask-claude) · [How it works](#how-it-works) · [Security](#how-the-sign-in-is-protected) · [All 43 tools](CAPABILITY.md)
+**[Setup guide](#setup-guide)** · [What you can ask](#what-you-can-ask-claude) · [How it works](#how-it-works) · [Security](#how-the-sign-in-is-protected) · [All 48 tools](CAPABILITY.md)
 
 </div>
 
@@ -122,7 +122,7 @@ Setup, import, login and uninstall write to protected folders, so you run them, 
 `youtube-studio uninstall` reverses all of this except the key folder.
 
 ## Use it from claude.ai and the phone (hosted connector)
-The same server can run on your own HTTPS host and be added in Claude under Settings → Connectors → Add custom connector. Claude signs in through the server, which hands off to Google and only lets the accounts in `ALLOWED_GOOGLE_EMAILS` in. Your Google token stays encrypted on your server; Claude gets short-lived tokens of the server's own. The three tools that read local files are left out there. Setup takes about 15 minutes: [hosting guide](skills/youtube-studio/reference/hosting.md).
+The same server can run on your own HTTPS host and be added in Claude under Settings → Connectors → Add custom connector. Claude signs in through the server, which hands off to Google and only lets the accounts in `ALLOWED_GOOGLE_EMAILS` in. Your Google token stays encrypted on your server; Claude gets short-lived tokens of the server's own. The tools that read local files (thumbnail, banner, caption and video uploads) are left out there. Setup takes about 15 minutes: [hosting guide](skills/youtube-studio/reference/hosting.md).
 
 ## Commands
 `youtube-studio` is `~/.claude/skills/youtube-studio/bin/youtube-studio`.
@@ -162,7 +162,7 @@ Google's APIs don't offer everything Studio shows:
 ## Roadmap
 1. **Phase 1 (done):** sign-in, analytics, read-only videos, playlists, comments, captions, search, raw API.
 2. **Phase 2 (done):** impressions and CTR from the reach report (`yt_reach`), a one-call weekly report (`yt_weekly_report`) and skill recipes.
-3. **Phase 3 (done):** write tools with before/after previews and confirmation: metadata, thumbnails, comment replies and moderation, playlists, captions, uploads, channel settings, translations, and undo for the last metadata edit.
+3. **Phase 3 (done):** write tools with before/after previews and confirmation: metadata, thumbnails, comment replies and moderation, playlists, captions, uploads, channel settings, translations, undo for the last metadata edit, top-level comments, home tab sections, watermark, banner and video delete. Live streaming is not covered.
 4. **Phase 4 (done):** a hosted HTTPS mode (`MCP_TRANSPORT=http`) with its own OAuth sign-in, an account allowlist and a Dockerfile, to add as a Claude custom connector. See [hosting guide](skills/youtube-studio/reference/hosting.md).
 
 ## Testing
