@@ -121,6 +121,9 @@ Setup, import, login and uninstall write to protected folders, so you run them, 
 
 `youtube-studio uninstall` reverses all of this except the key folder.
 
+## Use it from claude.ai and the phone (hosted connector)
+The same server can run on your own HTTPS host and be added in Claude under Settings → Connectors → Add custom connector. Claude signs in through the server, which hands off to Google and only lets the accounts in `ALLOWED_GOOGLE_EMAILS` in. Your Google token stays encrypted on your server; Claude gets short-lived tokens of the server's own. The three tools that read local files are left out there. Setup takes about 15 minutes: [hosting guide](skills/youtube-studio/reference/hosting.md).
+
 ## Commands
 `youtube-studio` is `~/.claude/skills/youtube-studio/bin/youtube-studio`.
 ```sh
@@ -160,11 +163,11 @@ Google's APIs don't offer everything Studio shows:
 1. **Phase 1 (done):** sign-in, analytics, read-only videos, playlists, comments, captions, search, raw API.
 2. **Phase 2 (done):** impressions and CTR from the reach report (`yt_reach`), a one-call weekly report (`yt_weekly_report`) and skill recipes.
 3. **Phase 3 (done):** write tools with before/after previews and confirmation: metadata, thumbnails, comment replies and moderation, playlists, captions, uploads.
-4. **Phase 4:** a hosted HTTPS endpoint to add as a Claude custom connector.
+4. **Phase 4 (done):** a hosted HTTPS mode (`MCP_TRANSPORT=http`) with its own OAuth sign-in, an account allowlist and a Dockerfile, to add as a Claude custom connector. See [hosting guide](skills/youtube-studio/reference/hosting.md).
 
 ## Testing
 ```sh
-npm test                       # guard, URL safety, quota ledger, row shaping, reach totals, preview/confirm
+npm test                       # guard, URL safety, quota ledger, row shaping, reach totals, preview/confirm, hosted OAuth flow
 npm run smoke -- --list-only   # starts the server and lists its tools
 npm run smoke -- yt_channel_overview '{}'
 ```

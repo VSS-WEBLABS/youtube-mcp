@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { OAuth2Client } from "google-auth-library";
 import { CLI_PATH, CLIENT_FILE, KEY_FILE } from "./config.js";
+import { currentUser } from "./context.js";
 
 export class CredentialsMissingError extends Error {
   constructor(what: "client" | "token") {
@@ -112,10 +113,14 @@ function load() {
 }
 
 export function getAuth(): OAuth2Client {
+  const u = currentUser();
+  if (u) return u.auth;
   return load().auth;
 }
 
 export function identity(): Identity | null {
+  const u = currentUser();
+  if (u) return { clientId: "hosted", projectId: null, scopes: u.scopes, signedInAt: u.signedInAt, channel: u.channel };
   try {
     return load().identity;
   } catch (e) {

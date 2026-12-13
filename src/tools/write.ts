@@ -8,6 +8,7 @@ import { hasScope } from "../auth.js";
 import { data } from "../clients.js";
 import { CLI_PATH, SCOPE } from "../config.js";
 import { confirmed } from "../confirm.js";
+import { hosted } from "../context.js";
 import { charge, COST } from "../quota.js";
 import { assertLocalFile, defineTool, videoId } from "../util.js";
 
@@ -193,7 +194,8 @@ export function registerWriteTools(server: McpServer) {
     },
   );
 
-  defineTool(
+  // Reads a local file, which in hosted mode would be a file on the server: local (stdio) mode only.
+  if (!hosted()) defineTool(
     server,
     "yt_set_thumbnail",
     {
@@ -465,7 +467,8 @@ export function registerWriteTools(server: McpServer) {
     },
   );
 
-  defineTool(
+  // Reads a local file, which in hosted mode would be a file on the server: local (stdio) mode only.
+  if (!hosted()) defineTool(
     server,
     "yt_upload_caption",
     {
@@ -553,7 +556,8 @@ export function registerWriteTools(server: McpServer) {
     },
   );
 
-  defineTool(
+  // Reads a local file, which in hosted mode would be a file on the server: local (stdio) mode only.
+  if (!hosted()) defineTool(
     server,
     "yt_upload_video",
     {

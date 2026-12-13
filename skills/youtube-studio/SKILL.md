@@ -71,3 +71,6 @@ Uploads default to private. Ask for made-for-kids and paid product placement if 
 
 ## What the API can't do
 Real-time stats, thumbnail test results, end screens and cards, community posts. Say so plainly and point to the Studio page instead.
+
+## Hosted connector
+When `yt_auth_status` shows a mode that starts with "hosted", you are running as a Claude custom connector. Local-file tools (thumbnail, caption and video upload) are not available there; tell the user to run those from Claude Code locally. If a call comes back unauthorized, the Google sign-in expired: ask the user to reconnect the connector in Claude's settings.

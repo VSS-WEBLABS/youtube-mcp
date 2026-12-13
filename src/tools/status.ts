@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CredentialsUnreadableError, getAuth, identity } from "../auth.js";
 import { CLI_PATH, SCOPE, WRITES_ENABLED } from "../config.js";
+import { hosted } from "../context.js";
 import { guardStatus } from "../guard-status.js";
 import { usage } from "../quota.js";
 import { defineTool, describeError, READ_ONLY } from "../util.js";
@@ -16,7 +17,7 @@ export function registerStatusTools(server: McpServer) {
       annotations: READ_ONLY,
     },
     async () => {
-      const guard = guardStatus();
+      const guard = hosted() ? { ok: true, problems: [], fix: undefined } : guardStatus();
       let id: ReturnType<typeof identity> = null;
       try {
         id = identity();
@@ -53,6 +54,7 @@ export function registerStatusTools(server: McpServer) {
         writesEnabled: WRITES_ENABLED,
         keyGuard: guard.ok ? "complete" : { problems: guard.problems, fix: guard.fix },
         quota: usage(),
+        mode: hosted() ? "hosted connector (thumbnail, caption and video uploads are local-only)" : "local",
         reminder: "While the OAuth app is in Testing, Google ends the sign-in after 7 days; publishing it to In production removes that.",
       };
     },

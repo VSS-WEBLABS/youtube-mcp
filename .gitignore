@@ -13,3 +13,8 @@ client_secret*.json
 
 # Selected Node binary and the quota ledger (machine-specific)
 .runtime/
+
+# Hosted connector secrets
+.env
+.env.*
+!.env.example

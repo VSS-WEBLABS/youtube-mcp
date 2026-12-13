@@ -21,7 +21,7 @@ export const CLIENT_FILE = path.join(CREDS_DIR, CLIENT_FILENAME);
 export const CANARY_FILE = path.join(CREDS_DIR, "canary.txt");
 export const CANARY_TEXT = "If you can read this, the YouTube Studio key guard is broken. Run: youtube-studio status\n";
 
-export const RUNTIME_DIR = path.join(REPO_ROOT, ".runtime");
+export const RUNTIME_DIR = process.env.YT_DATA_DIR ? path.resolve(process.env.YT_DATA_DIR) : path.join(REPO_ROOT, ".runtime");
 export const QUOTA_FILE = path.join(RUNTIME_DIR, "quota.json");
 
 export const CLI_PATH = path.join(REPO_ROOT, "skills", "youtube-studio", "bin", "youtube-studio");

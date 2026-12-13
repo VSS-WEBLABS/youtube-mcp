@@ -1,6 +1,7 @@
 // Two-step writes: the first call returns a preview and a one-time token; only a second call with that token and the
 // same arguments changes the channel. Claude shows the preview to the user and calls again only after their yes.
 import crypto from "node:crypto";
+import { currentUser } from "./context.js";
 
 const TTL_MS = 10 * 60_000;
 
@@ -58,7 +59,8 @@ export async function confirmed<A extends { confirmToken?: string }>(
   now = () => Date.now(),
 ): Promise<unknown> {
   const { confirmToken, ...rest } = args;
-  const key = hash(`${tool}\n${stableStringify(rest)}`);
+  // Bound to the user too, so in hosted mode one user's token can never apply another user's change.
+  const key = hash(`${currentUser()?.userId ?? "local"}\n${tool}\n${stableStringify(rest)}`);
   for (const [t, p] of pending) if (p.expires < now()) pending.delete(t);
 
   if (!confirmToken) {

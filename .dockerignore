@@ -1,0 +1,12 @@
+node_modules
+dist
+.runtime
+.git
+.claude
+test
+*.json.bak
+client_secret*.json
+*oauth-client*.json
+*youtube-studio-token*.json
+.env
+.env.*
