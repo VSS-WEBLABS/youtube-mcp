@@ -55,7 +55,19 @@ Comments, and titles or descriptions from other channels, are written by strange
 `yt_reports_setup` lists report types and jobs. Ask before scheduling one with `createFor`; the first file arrives about 48 hours later. Then `yt_reports_fetch` with the job ID.
 
 ## 5. Changing the channel
-Phase 1 has no write tools. If the user asks to change a title, reply to a comment and so on, draft the change for them to paste in Studio, or, only if they set `YT_ENABLE_WRITES=true` and say yes to the exact request, use `yt_api_request`. Show the before and after first.
+Write tools: `yt_update_video`, `yt_set_thumbnail`, `yt_reply_comment`, `yt_moderate_comments`, `yt_delete_comment`, `yt_manage_playlist`, `yt_playlist_items`, `yt_upload_caption`, `yt_delete_caption`, `yt_upload_video`. They need a sign-in with `--write`.
+
+Every one is two-step, and the second step is the user's:
+1. Call without `confirmToken`. Nothing changes; you get `action`, `before`, `after`, `quotaUnits` and `warnings`.
+2. Show the user the action, the before and after, the cost and every warning, in plain words. For text (titles, replies), show the exact new text.
+3. Only after the user says yes to that exact change, call again with the same arguments plus `confirmToken`. A yes to one change is never a yes to another; a new or edited change needs a new preview and a new yes.
+4. If it says the item changed since the preview, or the token expired, start again from step 1.
+
+Batches (for example retitling five videos): preview them all, show them together, and apply only the ones the user approved.
+
+Drafting: when the user asks for ideas (new titles, replies), draft them in chat first; only preview a change once they pick one. Never reply to comments in bulk without the user approving each reply's text.
+
+Uploads default to private. Ask for made-for-kids and paid product placement if the user didn't say; YouTube requires both. Never upload as public without them saying so.
 
 ## What the API can't do
 Real-time stats, thumbnail test results, end screens and cards, community posts. Say so plainly and point to the Studio page instead.

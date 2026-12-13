@@ -11,7 +11,7 @@ Built on Google's official YouTube APIs. The AI can use your YouTube sign-in but
 [![MCP server](https://img.shields.io/badge/MCP-server-6E56CF)](https://modelcontextprotocol.io)
 [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 
-**[Setup guide](#setup-guide)** · [What you can ask](#what-you-can-ask-claude) · [How it works](#how-it-works) · [Security](#how-the-sign-in-is-protected) · [All 29 tools](CAPABILITY.md)
+**[Setup guide](#setup-guide)** · [What you can ask](#what-you-can-ask-claude) · [How it works](#how-it-works) · [Security](#how-the-sign-in-is-protected) · [All 39 tools](CAPABILITY.md)
 
 </div>
 
@@ -21,7 +21,7 @@ YouTube Studio is great for looking at one chart at a time. Questions like "whic
 
 This project hands that work to [Claude Code](https://claude.com/claude-code). It's a local [MCP](https://modelcontextprotocol.io) server plus a Claude Code skill, built on the YouTube Data API v3, YouTube Analytics API v2 and YouTube Reporting API. It follows the same layout and key protection as [play-console-mcp](https://github.com/VSS-WEBLABS/play-console-mcp).
 
-**Status: phases 1 and 2, read-only.** Nothing in this version can change your channel. Write tools (titles, thumbnails, comment replies, playlists, captions, uploads) come in phase 3, each with a before/after preview and your yes.
+**Status: phases 1 to 3.** Read everything, and change titles, thumbnails, comments, playlists, captions and uploads. Every change is two-step: Claude gets a before/after preview first, shows it to you, and can only apply it with a one-time token after your yes.
 
 ## Setup guide
 
@@ -73,6 +73,10 @@ Then ask Claude: *"How did my channel do in the last 28 days?"*
 - "Summarize the last 200 comments: questions people ask, complaints, video ideas."
 - "Pull the transcript of my last video and draft a blog post from it." (caption download needs `login --write`, see below)
 - "What are the top videos about 'golang backend' this year?" (public search, 100 quota units)
+- "Rewrite the titles of my 3 lowest-CTR videos and show me before and after." (needs `login --write`)
+- "Reply to the unanswered questions on my latest video. Let me approve each reply."
+- "Move my newest video to the top of the Go Tutorials playlist."
+- "Upload ~/Videos/ep12.mp4 as private, scheduled for Friday 6 PM, not made for kids."
 
 ## How it works
 ```
@@ -87,6 +91,14 @@ Claude Code ──stdio──▶ youtube-studio MCP server ──HTTPS──▶ 
 - **Cheap listing.** Your uploads are read from the uploads playlist (about 2 units per 50 videos), never from search (100 units).
 - **Untrusted text is labeled.** Comments and other channels' titles come back marked as data, so Claude summarizes them rather than following them.
 - **Analytics ranges end yesterday** by default, because YouTube's numbers for today are incomplete.
+
+## How writes are kept safe
+- **Preview first.** A write tool called without a token changes nothing; it returns the action, the current state, the new state, the quota cost and warnings (YouTube's title, description and tag limits, a video going public).
+- **One-time token.** Applying needs the token from that preview, with the exact same arguments, within 10 minutes. A token works once and only for that tool.
+- **Stale check.** Just before applying, the server reads the item again; if it changed since the preview (say, you edited it in Studio), nothing is applied.
+- **Whole snippet.** YouTube replaces a video's whole snippet on update, so the server merges your change into the current title, description and tags and never wipes fields you didn't mention.
+- **Quota reserve.** Writes stop 1,000 units before the daily budget, and uploads also count against the 100-a-day upload cap.
+- **Scopes.** Writes need `login --write`; a read-only sign-in can't change anything.
 
 ## How the sign-in is protected
 Claude's tools can't read the OAuth client or the token: not with file tools, not from the shell, not through another tool. `youtube-studio status` checks each layer.
@@ -119,7 +131,7 @@ youtube-studio logout                                 # revoke with Google and d
 youtube-studio quota                                  # today's Data API spend by this server
 youtube-studio setup | update | uninstall
 ```
-`--write` asks for `youtube.force-ssl` and `youtube.upload`. Phase 1 uses it only for caption downloads (Google requires `force-ssl` for those even though nothing changes); the later write tools need it too.
+`--write` asks for `youtube.force-ssl` and `youtube.upload`, which the write tools and caption downloads need. Add both scopes on the OAuth consent screen's Data Access page first.
 
 ## Configuration
 Set these in the MCP server's environment (`claude mcp add … -e NAME=value`):
@@ -128,7 +140,7 @@ Set these in the MCP server's environment (`claude mcp add … -e NAME=value`):
 |---|---|---|
 | `YT_QUOTA_DAILY_BUDGET` | `10000` | Data API units per day, if Google granted you more |
 | `YT_DEFAULT_CURRENCY` | `INR` | Currency for revenue tools |
-| `YT_ENABLE_WRITES` | `false` | Lets `yt_api_request` send POST/PUT/PATCH/DELETE |
+| `YT_ENABLE_WRITES` | `false` | Lets the raw `yt_api_request` send POST/PUT/PATCH/DELETE (the write tools don't need it) |
 | `YT_STUDIO_CREDS_DIR` | `~/.youtube-studio/creds` | For tests only |
 
 ## Troubleshooting
@@ -141,18 +153,18 @@ Set these in the MCP server's environment (`claude mcp add … -e NAME=value`):
 ## Limits
 Google's APIs don't offer everything Studio shows:
 - **Impressions and click-through rate** aren't in the Analytics API. `yt_reach` reads them from the Reporting API's daily `channel_reach_basic_a1` report instead, which needs a one-time job (`yt_reports_setup`) and lags about two days.
-- **Real-time stats**, **thumbnail A/B test results**, **end screen and card editing**, **community posts** (partner pilot only) and **Studio's "Inspiration" tab** have no API.
+- **Real-time stats**, **thumbnail A/B test results**, **end screen and card editing**, **community posts** (partner pilot only), **Studio's "Inspiration" tab**, **deleting videos** (left out on purpose) and **chapters** (they come from timestamps in the description, which you can edit) have no tool here.
 - **Search** costs 100 units and is capped at 100 calls a day.
 
 ## Roadmap
 1. **Phase 1 (done):** sign-in, analytics, read-only videos, playlists, comments, captions, search, raw API.
 2. **Phase 2 (done):** impressions and CTR from the reach report (`yt_reach`), a one-call weekly report (`yt_weekly_report`) and skill recipes.
-3. **Phase 3:** write tools with before/after previews and confirmation: metadata, thumbnails, comment replies and moderation, playlists, captions, uploads.
+3. **Phase 3 (done):** write tools with before/after previews and confirmation: metadata, thumbnails, comment replies and moderation, playlists, captions, uploads.
 4. **Phase 4:** a hosted HTTPS endpoint to add as a Claude custom connector.
 
 ## Testing
 ```sh
-npm test                       # guard, URL safety, quota ledger, row shaping, reach totals
+npm test                       # guard, URL safety, quota ledger, row shaping, reach totals, preview/confirm
 npm run smoke -- --list-only   # starts the server and lists its tools
 npm run smoke -- yt_channel_overview '{}'
 ```
