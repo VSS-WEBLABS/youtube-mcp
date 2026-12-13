@@ -11,6 +11,9 @@ client_secret*.json
 *oauth-client*.json
 *youtube-studio-token*.json
 
+# Personal setup notes for this machine
+MY_SETUP.md
+
 # Selected Node binary and the quota ledger (machine-specific)
 .runtime/
 
