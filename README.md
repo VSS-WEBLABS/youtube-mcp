@@ -21,7 +21,7 @@ YouTube Studio is great for looking at one chart at a time. Questions like "whic
 
 This project hands that work to [Claude Code](https://claude.com/claude-code). It's an [MCP](https://modelcontextprotocol.io) server plus a Claude Code skill, which runs locally or as a hosted Claude connector, built on the YouTube Data API v3, YouTube Analytics API v2 and YouTube Reporting API. It follows the same layout and key protection as [play-console-mcp](https://github.com/VSS-WEBLABS/play-console-mcp).
 
-**Status: all four phases done, 48 tools.** 29 read tools cover analytics, impressions and CTR, videos, playlists, comments, captions, search and bulk reports. 19 write tools change videos, thumbnails, translations, captions, playlists, comments, home tab sections, the banner and watermark, upload and delete videos, and undo the last metadata edit. Every change is two-step: Claude gets a before/after preview first, shows it to you, and can only apply it with a one-time token after your yes.
+**48 tools.** 29 read tools cover analytics, impressions and CTR, videos, playlists, comments, captions, search and bulk reports. 19 write tools change videos, thumbnails, translations, captions, playlists, comments, home tab sections, the banner and watermark, upload and delete videos, and undo the last metadata edit. Every change is two-step: Claude gets a before/after preview first, shows it to you, and can only apply it with a one-time token after your yes.
 
 ## Setup guide
 
@@ -209,12 +209,6 @@ Google's APIs don't offer everything Studio shows:
 - **Real-time stats**, **thumbnail A/B test results**, **end screen and card editing**, **community posts** (partner pilot only), **Studio's "Inspiration" tab**, **pinning comments**, **channel name or handle changes**, **renaming caption tracks** and **chapters** (they come from timestamps in the description, which you can edit) have no tool here.
 - **Not built yet:** live streaming (broadcasts, streams, live chat), subscribing or unsubscribing, and rating videos. `yt_api_request` can still read live and subscription data.
 - **Search** costs 100 units and is capped at 100 calls a day.
-
-## Roadmap
-1. **Phase 1 (done):** sign-in, analytics, read-only videos, playlists, comments, captions, search, raw API.
-2. **Phase 2 (done):** impressions and CTR from the reach report (`yt_reach`), a one-call weekly report (`yt_weekly_report`) and skill recipes.
-3. **Phase 3 (done):** 19 write tools with before/after previews and confirmation: metadata, thumbnails, comment replies and moderation, playlists, captions, uploads, channel settings, translations, undo for the last metadata edit, top-level comments, home tab sections, watermark, banner and video delete.
-4. **Phase 4 (done):** a hosted HTTPS mode (`MCP_TRANSPORT=http`) with its own OAuth sign-in, an account allowlist and a Dockerfile, to add as a Claude custom connector. See [hosting guide](skills/youtube-studio/reference/hosting.md).
 
 ## Testing
 ```sh
