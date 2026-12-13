@@ -40,3 +40,18 @@ test("errors carry the API message and a hint, never the request config", () => 
   assert.deepEqual(q.reasons, ["quotaExceeded"]);
   assert.match(String(q.hint), /midnight Pacific/);
 });
+
+test("reach rows sum to impression-weighted CTR per day and per video", async () => {
+  const { aggregateReach } = await import("../dist/tools/insights.js");
+  const r = aggregateReach([
+    { date: "20261201", video_id: "a", video_thumbnail_impressions: "1000", video_thumbnail_impressions_ctr: "0.05" },
+    { date: "20261201", video_id: "b", video_thumbnail_impressions: "3000", video_thumbnail_impressions_ctr: "0.01" },
+    { date: "20261202", video_id: "a", video_thumbnail_impressions: "1000", video_thumbnail_impressions_ctr: "0.07" },
+  ]);
+  assert.equal(r.total.impressions, 5000);
+  assert.equal(r.total.estimatedClicks, 150);
+  assert.ok(Math.abs(r.total.ctr - 0.03) < 1e-9);
+  assert.deepEqual(r.daily.map((d) => d.date), ["20261201", "20261202"]);
+  assert.equal(r.videos[0].video, "b");
+  assert.ok(Math.abs(r.videos.find((v) => v.video === "a").ctr - 0.06) < 1e-9);
+});

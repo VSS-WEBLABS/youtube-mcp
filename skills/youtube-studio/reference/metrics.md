@@ -28,6 +28,6 @@
 Semicolon-separated: `video==ID`, `video==ID1,ID2`, `country==IN`, `creatorContentType==SHORTS`, `subscribedStatus==SUBSCRIBED`.
 
 ## Not available
-Impressions and impression click-through rate (Studio's "Reach" tab), unique viewers per video, real-time hourly data.
+Impressions and impression click-through rate (Studio's "Reach" tab; use `yt_reach`, which reads the Reporting API's `channel_reach_basic_a1` report), unique viewers per video, real-time hourly data.
 
 Reference: https://developers.google.com/youtube/analytics/channel_reports and https://developers.google.com/youtube/analytics/metrics

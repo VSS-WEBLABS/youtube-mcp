@@ -48,6 +48,12 @@ Quota: Data API v3 calls draw on 10,000 units a day per Google Cloud project (re
 | `yt_reports_setup` | List report types and jobs; schedule a daily job for one type (asks first) |
 | `yt_reports_fetch` | Download the newest daily files for a job and return rows, optionally for one video |
 
+### Insights (phase 2)
+| Tool | What it does | Cost |
+|---|---|---|
+| `yt_reach` | Thumbnail impressions and impressions CTR from the `channel_reach_basic_a1` report: totals, per day, top videos by impressions, or one video | 1 per 50 for titles |
+| `yt_weekly_report` | This period vs the previous one, top videos, traffic sources for both, content-type split, and reach when available | 1 per 50 for titles |
+
 ### Anything else
 | Tool | What it does |
 |---|---|
@@ -66,7 +72,7 @@ Location outside the repo, OS sandbox, deny rules, a guard hook on every tool ca
 `youtube-studio status | import-client | login [--monetary] [--write] | logout | quota | setup | update | uninstall`
 
 ## What it cannot do
-- Impressions and impression click-through rate: not in the Analytics API.
+- Impressions and CTR live only in the Reporting API's reach report, two days behind; `yt_reach` reads them once a job exists.
 - Real-time (last 48 hours, hourly) stats.
 - Thumbnail test and compare results.
 - Edit end screens or cards.
@@ -75,7 +81,7 @@ Location outside the repo, OS sandbox, deny rules, a guard hook on every tool ca
 - Any write, in this version.
 
 ## Things you can ask Claude
-- "Weekly report: views, watch hours, subs, top 5 videos, and anything unusual."
+- "Weekly report: views, watch hours, subs, top 5 videos, impressions and CTR, and anything unusual."
 - "Why did views drop last week? Check traffic sources and devices."
 - "Which of my videos have below-average retention in the first 30 seconds?"
 - "List my unlisted and scheduled videos."

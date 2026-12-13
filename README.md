@@ -11,7 +11,7 @@ Built on Google's official YouTube APIs. The AI can use your YouTube sign-in but
 [![MCP server](https://img.shields.io/badge/MCP-server-6E56CF)](https://modelcontextprotocol.io)
 [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 
-**[Setup guide](#setup-guide)** · [What you can ask](#what-you-can-ask-claude) · [How it works](#how-it-works) · [Security](#how-the-sign-in-is-protected) · [All 27 tools](CAPABILITY.md)
+**[Setup guide](#setup-guide)** · [What you can ask](#what-you-can-ask-claude) · [How it works](#how-it-works) · [Security](#how-the-sign-in-is-protected) · [All 29 tools](CAPABILITY.md)
 
 </div>
 
@@ -21,7 +21,7 @@ YouTube Studio is great for looking at one chart at a time. Questions like "whic
 
 This project hands that work to [Claude Code](https://claude.com/claude-code). It's a local [MCP](https://modelcontextprotocol.io) server plus a Claude Code skill, built on the YouTube Data API v3, YouTube Analytics API v2 and YouTube Reporting API. It follows the same layout and key protection as [play-console-mcp](https://github.com/VSS-WEBLABS/play-console-mcp).
 
-**Status: phase 1, read-only.** Nothing in this version can change your channel. Write tools (titles, thumbnails, comment replies, playlists, captions, uploads) come in phase 3, each with a before/after preview and your yes.
+**Status: phases 1 and 2, read-only.** Nothing in this version can change your channel. Write tools (titles, thumbnails, comment replies, playlists, captions, uploads) come in phase 3, each with a before/after preview and your yes.
 
 ## Setup guide
 
@@ -67,6 +67,8 @@ Then ask Claude: *"How did my channel do in the last 28 days?"*
 - "Which countries and age groups watch most? Phones or TV?"
 - "Show the retention curve for this video and tell me where people leave."
 - "Shorts vs long-form vs live: which earns more watch time per view?"
+- "Weekly report." (one call: this week vs last, top videos, traffic, Shorts split, impressions and CTR)
+- "Which videos got the most impressions but the lowest CTR? Their thumbnails may need work."
 - "Revenue and RPM by month this year." (needs `login --monetary` and a YPP channel)
 - "Summarize the last 200 comments: questions people ask, complaints, video ideas."
 - "Pull the transcript of my last video and draft a blog post from it." (caption download needs `login --write`, see below)
@@ -138,19 +140,19 @@ Set these in the MCP server's environment (`claude mcp add … -e NAME=value`):
 
 ## Limits
 Google's APIs don't offer everything Studio shows:
-- **Impressions and click-through rate** aren't in the Analytics API. The Reporting API's reach report may carry them; phase 2 checks before relying on it.
+- **Impressions and click-through rate** aren't in the Analytics API. `yt_reach` reads them from the Reporting API's daily `channel_reach_basic_a1` report instead, which needs a one-time job (`yt_reports_setup`) and lags about two days.
 - **Real-time stats**, **thumbnail A/B test results**, **end screen and card editing**, **community posts** (partner pilot only) and **Studio's "Inspiration" tab** have no API.
 - **Search** costs 100 units and is capped at 100 calls a day.
 
 ## Roadmap
-1. **Phase 1 (this release):** sign-in, analytics, read-only videos, playlists, comments, captions, search, raw API.
-2. **Phase 2:** Reporting API workflows (impressions/CTR if available) and skill recipes like a weekly channel report.
+1. **Phase 1 (done):** sign-in, analytics, read-only videos, playlists, comments, captions, search, raw API.
+2. **Phase 2 (done):** impressions and CTR from the reach report (`yt_reach`), a one-call weekly report (`yt_weekly_report`) and skill recipes.
 3. **Phase 3:** write tools with before/after previews and confirmation: metadata, thumbnails, comment replies and moderation, playlists, captions, uploads.
 4. **Phase 4:** a hosted HTTPS endpoint to add as a Claude custom connector.
 
 ## Testing
 ```sh
-npm test                       # guard, URL safety, quota ledger, row shaping
+npm test                       # guard, URL safety, quota ledger, row shaping, reach totals
 npm run smoke -- --list-only   # starts the server and lists its tools
 npm run smoke -- yt_channel_overview '{}'
 ```

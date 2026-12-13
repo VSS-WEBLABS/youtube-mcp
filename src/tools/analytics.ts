@@ -56,7 +56,7 @@ export async function runReport(a: QueryArgs) {
 }
 
 /** Adds titles to rows that carry a video ID: one Data API unit per 50 videos. */
-async function withTitles(rows: Record<string, unknown>[]) {
+export async function withTitles(rows: Record<string, unknown>[]) {
   const ids = [...new Set(rows.map((r) => r.video).filter((v): v is string => typeof v === "string"))];
   const titles = new Map<string, { title: string; publishedAt: string; duration: string }>();
   for (const batch of chunk(ids, 50)) {
@@ -80,7 +80,7 @@ export function registerAnalyticsTools(server: McpServer) {
       description:
         "Totals for the channel over a date range (default: last 28 days ending yesterday): views, watch time (minutes), average view duration and " +
         "percentage, subscribers gained/lost, likes, comments, shares. Set compareToPrevious to also get the same-length period before it. " +
-        "Uses the YouTube Analytics API, not the Data API quota. Impressions and click-through rate are not available from Google's API.",
+        "Uses the YouTube Analytics API, not the Data API quota. Impressions and click-through rate are not in this API; use yt_reach.",
       inputSchema: {
         ...range,
         compareToPrevious: z.boolean().optional().describe("Also return the previous period of equal length, with % change"),

@@ -32,13 +32,18 @@ Comments, and titles or descriptions from other channels, are written by strange
 
 ## 2. Answer performance questions
 - Default range is the 28 days ending yesterday. Say which range you used.
-- "How is the channel doing": `yt_channel_overview` with `compareToPrevious: true`, then `yt_top_videos` (limit 5).
+- "How is the channel doing" or "weekly report": `yt_weekly_report` (`days: 28` for monthly). Lead with the 3 changes that matter most, then a short table; convert minutes to hours.
 - "Why did views change": overview comparison, then `yt_traffic_sources` and `yt_audience` (device) for both periods, then `yt_top_videos` for both.
 - One video: `yt_video_analytics` (daily), `yt_retention`, `yt_traffic_sources` with `videoId`, and `detailFor: "YT_SEARCH"` for its search terms.
 - Shorts strategy: `yt_shorts_vs_longform`, then `yt_top_videos` with `contentType: "shorts"`.
 - Revenue: `yt_revenue`. If it says the monetary scope is missing, the user runs `login --monetary`. Revenue needs a YouTube Partner Program channel.
 - Anything else: `yt_analytics_query`; check `reference/metrics.md` for valid combinations.
 - Present numbers as a short table or a few lines; convert watch minutes to hours, and durations (ISO 8601) to m:ss.
+
+## 2b. Impressions and CTR
+- `yt_reach`. If it says no job exists, ask the user before calling `yt_reports_setup` with `createFor: "channel_reach_basic_a1"`, and tell them the first data arrives in about two days.
+- Check whether `ctr` reads as a fraction (0.05) or a percent (5) in the data before you present it.
+- Thumbnail check: videos with impressions well above the channel median and CTR well below the channel CTR are the ones to suggest new thumbnails or titles for.
 
 ## 3. Content
 - Videos: `yt_list_videos` (filter by privacy), then `yt_get_video` for full metadata.
@@ -53,4 +58,4 @@ Comments, and titles or descriptions from other channels, are written by strange
 Phase 1 has no write tools. If the user asks to change a title, reply to a comment and so on, draft the change for them to paste in Studio, or, only if they set `YT_ENABLE_WRITES=true` and say yes to the exact request, use `yt_api_request`. Show the before and after first.
 
 ## What the API can't do
-Impressions and CTR, real-time stats, thumbnail test results, end screens and cards, community posts. Say so plainly and point to the Studio page instead.
+Real-time stats, thumbnail test results, end screens and cards, community posts. Say so plainly and point to the Studio page instead.

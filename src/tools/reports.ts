@@ -15,6 +15,32 @@ export function assertReportUrl(u: string): URL {
   return url;
 }
 
+/** Finds the scheduled job for a report type, if any. */
+export async function findJob(reportTypeId: string) {
+  const jobs = (await reporting().jobs.list({})).data.jobs ?? [];
+  return jobs.find((j) => j.reportTypeId === reportTypeId) ?? null;
+}
+
+/** Downloads the newest `days` daily files of a job and returns their rows as objects. */
+export async function fetchJobRows(jobId: string, days: number, keep: (row: Record<string, string>) => boolean = () => true) {
+  const list = await reporting().jobs.reports.list({ jobId, pageSize: 100 });
+  const reports = (list.data.reports ?? []).sort((x, y) => String(y.startTime).localeCompare(String(x.startTime))).slice(0, days);
+  let columns: string[] = [];
+  const rows: Record<string, string>[] = [];
+  for (const rep of reports) {
+    const url = assertReportUrl(String(rep.downloadUrl));
+    const res = await getAuth().request<string>({ url: url.toString(), responseType: "text" });
+    const [h, ...body] = parseCsv(String(res.data)).filter((r) => r.length > 1 || r[0] !== "");
+    if (!h) continue;
+    columns = h;
+    for (const r of body) {
+      const o = Object.fromEntries(h.map((k, i) => [k, r[i]]));
+      if (keep(o)) rows.push(o);
+    }
+  }
+  return { files: reports.map((r) => ({ id: r.id, start: r.startTime, end: r.endTime })), columns, rows };
+}
+
 export function registerReportTools(server: McpServer) {
   defineTool(
     server,
@@ -62,32 +88,9 @@ export function registerReportTools(server: McpServer) {
       annotations: READ_ONLY,
     },
     async (a) => {
-      const list = await reporting().jobs.reports.list({ jobId: a.jobId, pageSize: 50 });
-      const reports = (list.data.reports ?? []).sort((x, y) => String(y.startTime).localeCompare(String(x.startTime))).slice(0, a.days);
-      if (!reports.length) return { rows: [], note: "No files yet. Google produces the first one about 48 hours after the job is created." };
-      let header: string[] = [];
-      const rows: Record<string, string>[] = [];
-      let total = 0;
-      for (const rep of reports) {
-        const url = assertReportUrl(String(rep.downloadUrl));
-        const res = await getAuth().request<string>({ url: url.toString(), responseType: "text" });
-        const [h, ...body] = parseCsv(String(res.data)).filter((r) => r.length > 1 || r[0] !== "");
-        if (!h) continue;
-        header = h;
-        for (const r of body) {
-          const o = Object.fromEntries(h.map((k, i) => [k, r[i]]));
-          if (a.videoId && o.video_id !== a.videoId) continue;
-          total++;
-          if (rows.length < a.maxRows) rows.push(o);
-        }
-      }
-      return {
-        files: reports.map((r) => ({ id: r.id, start: r.startTime, end: r.endTime })),
-        columns: header,
-        totalRows: total,
-        truncated: total > rows.length,
-        rows,
-      };
+      const r = await fetchJobRows(a.jobId, a.days, (o) => !a.videoId || o.video_id === a.videoId);
+      if (!r.files.length) return { rows: [], note: "No files yet. Google produces the first one about 48 hours after the job is created." };
+      return { files: r.files, columns: r.columns, totalRows: r.rows.length, truncated: r.rows.length > a.maxRows, rows: r.rows.slice(0, a.maxRows) };
     },
   );
 }
