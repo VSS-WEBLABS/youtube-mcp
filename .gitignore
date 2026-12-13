@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.claude/settings.local.json
+
+# Credentials: never committed. Setup keeps the key in ~/.youtube-studio/creds/, outside the repo;
+# a creds/ folder here is left over from earlier versions.
+creds/
+client_secret*.json
+*oauth-client*.json
+*youtube-studio-token*.json
+
+# Selected Node binary and the quota ledger (machine-specific)
+.runtime/

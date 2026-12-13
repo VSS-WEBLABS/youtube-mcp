@@ -1,0 +1,25 @@
+#!/bin/sh
+# youtube-studio: CLI for the YouTube Studio MCP (OAuth client import, login, status, quota) and its Claude Code setup.
+# Works when called through the ~/.claude/skills/youtube-studio symlink: `cd -P` resolves to the repo.
+set -e
+DIR="$(cd -P "$(dirname "$0")" && pwd)"
+REPO="$(cd -P "$DIR/../../.." && pwd)"
+
+# Use the Node 22+ that setup selected (Google's client libraries need it); fall back to PATH.
+NODE=node
+if [ -f "$REPO/.runtime/node-path" ]; then
+  RECORDED="$(cat "$REPO/.runtime/node-path")"
+  [ -x "$RECORDED" ] && NODE="$RECORDED"
+fi
+
+case "$1" in
+  setup) shift; exec "$NODE" "$REPO/scripts/setup.mjs" "$@" ;;
+  update) shift; exec "$NODE" "$REPO/scripts/setup.mjs" --update "$@" ;;
+  uninstall) shift; exec "$NODE" "$REPO/scripts/setup.mjs" --uninstall "$@" ;;
+esac
+
+if [ ! -f "$REPO/dist/cli.js" ]; then
+  echo "youtube-studio is not built yet. Run: \"$0\" setup" >&2
+  exit 1
+fi
+exec "$NODE" "$REPO/dist/cli.js" "$@"
