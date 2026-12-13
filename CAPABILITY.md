@@ -69,6 +69,10 @@ Each returns a preview and a `confirmToken` first; nothing changes until it is c
 | `yt_upload_caption` | New caption track or replacement content | 400 / 500 |
 | `yt_delete_caption` | Delete a caption track | 100 |
 | `yt_upload_video` | Upload a video with metadata; private or scheduled by default | 1,600 + 1 upload call |
+| `yt_update_channel` | Channel description, keywords, default language, country, trailer for non-subscribers | 51 |
+| `yt_update_localizations` | Add, change or remove translated titles and descriptions on a video | 51 |
+| `yt_update_caption` | Publish or unpublish a draft track, or replace its text with caption content (works hosted) | 500 |
+| `yt_undo_last` | Put back the values from the last video, translation or channel edit; `list=true` shows recent edits | 51 |
 
 ### Anything else
 | Tool | What it does |
@@ -76,7 +80,7 @@ Each returns a preview and a `confirmToken` first; nothing changes until it is c
 | `yt_api_request` | Any Data, Analytics or Reporting API endpoint. GET only unless `YT_ENABLE_WRITES=true`. |
 
 ## Local and hosted
-Local (stdio, Claude Code): all 39 tools. Hosted connector (`MCP_TRANSPORT=http`): 36 tools; `yt_set_thumbnail`, `yt_upload_caption` and `yt_upload_video` read local files and are left out. See `skills/youtube-studio/reference/hosting.md`.
+Local (stdio, Claude Code): all 43 tools. Hosted connector (`MCP_TRANSPORT=http`): 40 tools; `yt_set_thumbnail`, `yt_upload_caption` and `yt_upload_video` read local files and are left out. See `skills/youtube-studio/reference/hosting.md`.
 
 ## Safety rules Claude follows
 - Never reads the OAuth client or token; only the server loads them.

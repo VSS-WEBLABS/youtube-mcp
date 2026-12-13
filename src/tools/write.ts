@@ -10,6 +10,8 @@ import { CLI_PATH, SCOPE } from "../config.js";
 import { confirmed } from "../confirm.js";
 import { hosted } from "../context.js";
 import { charge, COST } from "../quota.js";
+import { Readable } from "node:stream";
+import { recordUndo, latestUndo, listUndo, removeUndo, type UndoEntry } from "../undo.js";
 import { assertLocalFile, defineTool, videoId } from "../util.js";
 
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: true } as const;
@@ -105,6 +107,97 @@ export function metadataProblems(m: Partial<Editable>): string[] {
   return p;
 }
 
+// Missing values are stored as null, so an undo can tell "was empty" from "not recorded".
+const pick = (o: Record<string, any>, keys: string[]) => Object.fromEntries(keys.map((k) => [k, o[k] ?? null]));
+const unNull = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === null ? undefined : v]));
+
+/** Sends a video metadata edit. `merged` is the full new state; only the parts that `wanted` touches are sent. */
+async function applyVideoEdit(videoId: string, wanted: Partial<Editable>, merged: Editable): Promise<Editable> {
+  const parts: string[] = [];
+  const body: any = { id: videoId };
+  if (SNIPPET_KEYS.some((k) => k in wanted)) {
+    if (!merged.categoryId) throw new Error("YouTube needs a categoryId when the title, description or tags change; pass one from yt_list_categories.");
+    parts.push("snippet");
+    // videos.update replaces the whole snippet, so send every editable field, not just the changed ones.
+    body.snippet = Object.fromEntries(SNIPPET_KEYS.map((k) => [k, merged[k]]).filter(([, v]) => v !== undefined));
+  }
+  if (STATUS_KEYS.some((k) => k in wanted)) {
+    parts.push("status");
+    body.status = Object.fromEntries(STATUS_KEYS.map((k) => [k, merged[k]]).filter(([, v]) => v !== undefined));
+    if (body.status.privacyStatus !== "private") delete body.status.publishAt;
+  }
+  if ("hasPaidProductPlacement" in wanted) {
+    parts.push("paidProductPlacementDetails");
+    body.paidProductPlacementDetails = { hasPaidProductPlacement: merged.hasPaidProductPlacement };
+  }
+  charge({ method: "videos.update", units: COST.write, write: true });
+  const res = await data().videos.update({ part: parts, requestBody: body });
+  return editable(res.data);
+}
+
+/** Localized titles and descriptions after adding `set` and removing `remove`. */
+export function mergeLocalizations(
+  current: Record<string, { title?: string; description?: string }>,
+  set: Record<string, { title?: string; description?: string }> = {},
+  remove: string[] = [],
+) {
+  const out: Record<string, { title: string; description: string }> = {};
+  for (const [lang, l] of Object.entries(current)) out[lang] = { title: l.title ?? "", description: l.description ?? "" };
+  for (const [lang, l] of Object.entries(set)) out[lang] = { title: l.title ?? out[lang]?.title ?? "", description: l.description ?? out[lang]?.description ?? "" };
+  for (const lang of remove) delete out[lang];
+  return out;
+}
+
+export const CHANNEL_KEYS = ["description", "keywords", "defaultLanguage", "country", "unsubscribedTrailer"] as const;
+export type ChannelEditable = Partial<Record<(typeof CHANNEL_KEYS)[number], string>>;
+
+/** Limits YouTube enforces on channel settings. */
+export function channelProblems(m: ChannelEditable): string[] {
+  const p: string[] = [];
+  if (m.description !== undefined) {
+    if ([...m.description].length > 1000) p.push(`Channel description is ${[...m.description].length} characters; the limit is 1000.`);
+    if (/[<>]/.test(m.description)) p.push("Channel description can't contain < or >.");
+  }
+  if (m.keywords !== undefined && [...m.keywords].length > 500) p.push(`Keywords are ${[...m.keywords].length} characters; the limit is 500.`);
+  if (m.country !== undefined && m.country !== "" && !/^[A-Z]{2}$/.test(m.country)) p.push("Country must be a two-letter code such as IN or US.");
+  return p;
+}
+
+async function readChannelBranding() {
+  charge({ method: "channels.list", units: COST.list });
+  const ch = (await data().channels.list({ part: ["brandingSettings", "snippet"], mine: true })).data.items?.[0];
+  if (!ch?.id) throw new Error("The signed-in account has no YouTube channel.");
+  const c: any = ch.brandingSettings?.channel ?? {};
+  const current: ChannelEditable = Object.fromEntries(CHANNEL_KEYS.map((k) => [k, c[k] ?? ""])) as ChannelEditable;
+  return { ch, current };
+}
+
+async function applyChannelEdit(ch: any, merged: ChannelEditable) {
+  const channel: Record<string, unknown> = { ...(ch.brandingSettings?.channel ?? {}) };
+  for (const k of CHANNEL_KEYS) {
+    if (merged[k]) channel[k] = merged[k];
+    else delete channel[k];
+  }
+  charge({ method: "channels.update", units: COST.write, write: true });
+  // channels.update clears any brandingSettings field that isn't sent, so send the whole object back.
+  const res = await data().channels.update({ part: ["brandingSettings"], requestBody: { id: ch.id, brandingSettings: { ...(ch.brandingSettings ?? {}), channel } } });
+  const c: any = res.data.brandingSettings?.channel ?? {};
+  return Object.fromEntries(CHANNEL_KEYS.map((k) => [k, c[k] ?? ""])) as ChannelEditable;
+}
+
+async function readLocalizations(videoId: string) {
+  charge({ method: "videos.list", units: COST.list });
+  const v = (await data().videos.list({ part: ["snippet", "localizations"], id: [videoId] })).data.items?.[0];
+  if (!v) throw new Error(`No video ${videoId} on the signed-in channel.`);
+  return { title: v.snippet?.title ?? "", defaultLanguage: v.snippet?.defaultLanguage, localizations: mergeLocalizations((v.localizations ?? {}) as any) };
+}
+
+async function applyLocalizations(videoId: string, localizations: Record<string, { title: string; description: string }>) {
+  charge({ method: "videos.update", units: COST.write, write: true });
+  const res = await data().videos.update({ part: ["localizations"], requestBody: { id: videoId, localizations } });
+  return mergeLocalizations((res.data.localizations ?? {}) as any);
+}
+
 export function registerWriteTools(server: McpServer) {
   defineTool(
     server,
@@ -170,26 +263,12 @@ export function registerWriteTools(server: McpServer) {
       return confirmed("yt_update_video", a, preview, async () => {
         const problems = metadataProblems(wanted);
         if (problems.length) throw new Error(`Not applied: ${problems.join(" ")}`);
-        const parts: string[] = [];
-        const body: any = { id: a.videoId };
-        if (SNIPPET_KEYS.some((k) => k in wanted)) {
-          if (!merged.categoryId) throw new Error("YouTube needs a categoryId when the title, description or tags change; pass one from yt_list_categories.");
-          parts.push("snippet");
-          // videos.update replaces the whole snippet, so send every editable field, not just the changed ones.
-          body.snippet = Object.fromEntries(SNIPPET_KEYS.map((k) => [k, merged[k]]).filter(([, v]) => v !== undefined));
+        const result = await applyVideoEdit(a.videoId, wanted, merged);
+        const keys = Object.keys(diff(current, merged));
+        if (keys.length) {
+          recordUndo({ tool: "yt_update_video", target: a.videoId, label: `Details of "${current.title}"`, before: pick(current, keys), after: pick(result, keys) });
         }
-        if (STATUS_KEYS.some((k) => k in wanted)) {
-          parts.push("status");
-          body.status = Object.fromEntries(STATUS_KEYS.map((k) => [k, merged[k]]).filter(([, v]) => v !== undefined));
-          if (body.status.privacyStatus !== "private") delete body.status.publishAt;
-        }
-        if ("hasPaidProductPlacement" in wanted) {
-          parts.push("paidProductPlacementDetails");
-          body.paidProductPlacementDetails = { hasPaidProductPlacement: merged.hasPaidProductPlacement };
-        }
-        charge({ method: "videos.update", units: COST.write, write: true });
-        const res = await data().videos.update({ part: parts, requestBody: body });
-        return editable(res.data);
+        return result;
       });
     },
   );
@@ -618,6 +697,218 @@ export function registerWriteTools(server: McpServer) {
           return { videoId: res.data.id, url: `https://youtu.be/${res.data.id}`, privacyStatus: res.data.status?.privacyStatus, uploadStatus: res.data.status?.uploadStatus };
         },
       );
+    },
+  );
+
+  defineTool(
+    server,
+    "yt_update_channel",
+    {
+      title: "Edit channel settings",
+      description:
+        "Change the channel description, keywords, default language, country or the trailer shown to non-subscribers. Fields you leave out stay as they are; " +
+        "an empty string clears one. The channel name and handle can't be changed through YouTube's API. Two-step: preview, then confirmToken after the user's yes. 50 units (+1 to read).",
+      inputSchema: {
+        description: z.string().optional().describe("Up to 1000 characters"),
+        keywords: z.string().optional().describe('Space-separated; put quotes around multi-word keywords, e.g. tech "product reviews"'),
+        defaultLanguage: z.string().optional().describe("BCP-47, e.g. en or hi"),
+        country: z.string().optional().describe("Two-letter code, e.g. IN"),
+        unsubscribedTrailer: z.string().optional().describe("Video ID of the trailer for non-subscribers, or empty to remove"),
+        confirmToken,
+      },
+      annotations: WRITE,
+    },
+    async (a) => {
+      requireScope(SCOPE.forceSsl, "--write");
+      const wanted: ChannelEditable = {};
+      for (const k of CHANNEL_KEYS) if (a[k] !== undefined) wanted[k] = a[k];
+      if (!Object.keys(wanted).length) throw new Error("Nothing to change: pass at least one field.");
+      let ch: any;
+      let current: ChannelEditable;
+      let merged: ChannelEditable;
+      const preview = async () => {
+        ({ ch, current } = await readChannelBranding());
+        merged = { ...current, ...wanted };
+        const changes = diff(current, merged);
+        const warnings = channelProblems(wanted);
+        if (!Object.keys(changes).length) warnings.push("These values are already set; applying changes nothing.");
+        return { action: `Edit settings of channel "${ch.snippet?.title ?? ch.id}"`, before: current, after: changes, quotaUnits: COST.write + COST.list, warnings };
+      };
+      return confirmed("yt_update_channel", a, preview, async () => {
+        const problems = channelProblems(wanted);
+        if (problems.length) throw new Error(`Not applied: ${problems.join(" ")}`);
+        const keys = Object.keys(diff(current, merged));
+        const result = await applyChannelEdit(ch, merged);
+        if (keys.length) recordUndo({ tool: "yt_update_channel", target: ch.id, label: `Channel settings of "${ch.snippet?.title ?? ch.id}"`, before: pick(current, keys), after: pick(result, keys) });
+        return result;
+      });
+    },
+  );
+
+  defineTool(
+    server,
+    "yt_update_localizations",
+    {
+      title: "Translate a video's title and description",
+      description:
+        "Add, change or remove translated titles and descriptions on a video, so viewers who use another language see them. " +
+        "The video needs a default language first (set it with yt_update_video). Languages you don't name stay as they are. " +
+        "Two-step: preview, then confirmToken after the user's yes. 50 units (+1 to read).",
+      inputSchema: {
+        videoId,
+        set: z
+          .record(z.string().regex(/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/), z.object({ title: z.string().optional(), description: z.string().optional() }))
+          .optional()
+          .describe('By language code, e.g. {"hi": {"title": "...", "description": "..."}}'),
+        remove: z.array(z.string()).optional().describe("Language codes whose translation to delete"),
+        confirmToken,
+      },
+      annotations: WRITE,
+    },
+    async (a) => {
+      requireScope(SCOPE.forceSsl, "--write");
+      if (!Object.keys(a.set ?? {}).length && !a.remove?.length) throw new Error("Nothing to change: pass set or remove.");
+      let current: Awaited<ReturnType<typeof readLocalizations>>;
+      let merged: ReturnType<typeof mergeLocalizations>;
+      const problemsFor = () =>
+        Object.entries(a.set ?? {}).flatMap(([lang, l]) => metadataProblems({ title: l.title, description: l.description }).map((p) => `${lang}: ${p}`));
+      const preview = async () => {
+        current = await readLocalizations(a.videoId);
+        if (!current.defaultLanguage) throw new Error("This video has no default language. Set one with yt_update_video (defaultLanguage) first; YouTube requires it for translations.");
+        merged = mergeLocalizations(current.localizations, a.set, a.remove);
+        const changes = diff(current.localizations, merged);
+        for (const lang of Object.keys(current.localizations)) if (!(lang in merged)) changes[lang] = { from: current.localizations[lang], to: null };
+        const warnings = problemsFor();
+        for (const lang of a.remove ?? []) if (!(lang in current.localizations)) warnings.push(`${lang}: there's no translation to remove.`);
+        if (a.set?.[current.defaultLanguage]) warnings.push(`${current.defaultLanguage} is the video's own language; edit the main title and description with yt_update_video instead.`);
+        if (!Object.keys(changes).length) warnings.push("These translations are already set; applying changes nothing.");
+        return { action: `Update translations of "${current.title}" (default language ${current.defaultLanguage})`, before: current.localizations, after: changes, quotaUnits: COST.write + COST.list, warnings };
+      };
+      return confirmed("yt_update_localizations", a, preview, async () => {
+        const problems = problemsFor();
+        if (problems.length) throw new Error(`Not applied: ${problems.join(" ")}`);
+        const result = await applyLocalizations(a.videoId, merged);
+        recordUndo({ tool: "yt_update_localizations", target: a.videoId, label: `Translations of "${current.title}"`, before: current.localizations, after: result });
+        return { localizations: result };
+      });
+    },
+  );
+
+  defineTool(
+    server,
+    "yt_update_caption",
+    {
+      title: "Edit a caption track",
+      description:
+        "Publish or unpublish a draft caption track, or replace its text with caption content you pass in (SRT, VTT, SBV or another format YouTube accepts). " +
+        "Works in hosted mode too, since it takes the text, not a file. YouTube's API can't rename a track or change its language. " +
+        "Two-step: preview, then confirmToken after the user's yes. 450 units (+50 to check the track).",
+      inputSchema: {
+        videoId,
+        captionId: z.string().describe("From yt_list_captions"),
+        isDraft: z.boolean().optional().describe("false publishes a draft, true hides the track from viewers"),
+        content: z.string().max(1_000_000).optional().describe("New caption file content, replacing the track's text"),
+        confirmToken,
+      },
+      annotations: WRITE,
+    },
+    async (a) => {
+      requireScope(SCOPE.forceSsl, "--write");
+      if (a.isDraft === undefined && a.content === undefined) throw new Error("Nothing to change: pass isDraft or content.");
+      if (a.content !== undefined && !a.content.trim()) throw new Error("content is empty.");
+      let track: any;
+      const preview = async () => {
+        charge({ method: "captions.list", units: COST.captionsList });
+        track = (await data().captions.list({ part: ["snippet"], videoId: a.videoId })).data.items?.find((c) => c.id === a.captionId);
+        if (!track) throw new Error("That caption track isn't on this video.");
+        const before = { language: track.snippet?.language, name: track.snippet?.name, isDraft: track.snippet?.isDraft ?? false, kind: track.snippet?.trackKind, lastUpdated: track.snippet?.lastUpdated };
+        const after: Record<string, unknown> = {};
+        if (a.isDraft !== undefined) after.isDraft = a.isDraft;
+        if (a.content !== undefined) after.newText = `${Buffer.byteLength(a.content, "utf8")} bytes, ${a.content.split(/\r?\n/).length} lines (replaces the current text)`;
+        const warnings: string[] = [];
+        if (a.isDraft === false && before.isDraft) warnings.push("Viewers will see this track once it's published.");
+        if (track.snippet?.trackKind === "asr") warnings.push("This is YouTube's automatic track; replacing it turns it into a regular track.");
+        return { action: `Edit the ${before.language} caption track "${before.name ?? ""}"`, before, after, quotaUnits: COST.captionsUpdate + COST.captionsList, warnings };
+      };
+      return confirmed("yt_update_caption", a, preview, async () => {
+        charge({ method: "captions.update", units: COST.captionsUpdate, write: true });
+        const res = await data().captions.update({
+          part: ["snippet"],
+          requestBody: { id: a.captionId, snippet: { isDraft: a.isDraft ?? track.snippet?.isDraft ?? false } },
+          ...(a.content !== undefined ? { media: { mimeType: "application/octet-stream", body: Readable.from([Buffer.from(a.content, "utf8")]) } } : {}),
+        });
+        return { captionId: res.data.id, isDraft: res.data.snippet?.isDraft, status: res.data.snippet?.status };
+      });
+    },
+  );
+
+  defineTool(
+    server,
+    "yt_undo_last",
+    {
+      title: "Undo the last edit",
+      description:
+        "Put back the previous values from the most recent edit made with yt_update_video, yt_update_localizations or yt_update_channel " +
+        "(optionally the most recent on one video or channel). With list=true, shows the recent edits instead. Uploads, deletions, comments, playlists " +
+        "and captions can't be undone this way. Two-step: preview, then confirmToken after the user's yes. 50 units (+1 to read).",
+      inputSchema: {
+        target: z.string().optional().describe("A video ID or channel ID, to undo the last edit on that one only"),
+        list: z.boolean().default(false).describe("Show the recent edits that can be undone, changing nothing"),
+        confirmToken,
+      },
+      annotations: WRITE,
+    },
+    async (a) => {
+      if (a.list) {
+        return { edits: listUndo(10).map((e) => ({ at: e.at, tool: e.tool, target: e.target, what: e.label, fields: Object.keys(e.before) })) };
+      }
+      requireScope(SCOPE.forceSsl, "--write");
+      const entry: UndoEntry | undefined = latestUndo(a.target);
+      if (!entry) throw new Error(a.target ? `No recorded edit on ${a.target} to undo.` : "No recorded edit to undo. Only edits made with this server are recorded.");
+      let apply: () => Promise<unknown>;
+      const preview = async () => {
+        const warnings: string[] = [];
+        let now: Record<string, unknown>;
+        let after: Record<string, unknown>;
+        if (entry.tool === "yt_update_video") {
+          const current = editable(await readVideo(entry.target));
+          const keys = Object.keys(entry.before);
+          now = pick(current, keys);
+          const wanted = unNull(entry.before) as Partial<Editable>;
+          if (wanted.publishAt && current.privacyStatus !== "private") {
+            delete wanted.publishAt;
+            warnings.push("The video is no longer private, so its old schedule can't be restored.");
+          }
+          const merged = { ...current, ...wanted } as Editable;
+          after = diff(now, pick(merged, keys));
+          apply = () => applyVideoEdit(entry.target, wanted, merged);
+        } else if (entry.tool === "yt_update_localizations") {
+          const current = await readLocalizations(entry.target);
+          now = current.localizations;
+          const restore = mergeLocalizations(entry.before as any);
+          after = diff(now, restore);
+          for (const lang of Object.keys(now)) if (!(lang in restore)) after[lang] = { from: now[lang], to: null };
+          apply = () => applyLocalizations(entry.target, restore);
+        } else {
+          const { ch, current } = await readChannelBranding();
+          if (ch.id !== entry.target) throw new Error("That edit was on another channel than the one signed in now.");
+          const keys = Object.keys(entry.before);
+          now = pick(current, keys);
+          const merged = { ...current, ...(unNull(entry.before) as ChannelEditable) };
+          after = diff(now, pick(merged, keys));
+          apply = () => applyChannelEdit(ch, merged);
+        }
+        if (JSON.stringify(now) !== JSON.stringify(pick(entry.after, Object.keys(now)))) {
+          warnings.push("This changed again after that edit (maybe in Studio). Undoing puts back the values from before the edit, replacing the newer ones too.");
+        }
+        if (!Object.keys(after).length) warnings.push("The values are already back to what they were; applying changes nothing.");
+        return { action: `Undo the edit from ${entry.at}: ${entry.label}`, before: now, after, quotaUnits: COST.write + COST.list, warnings };
+      };
+      return confirmed("yt_undo_last", { ...a, entry: entry.id }, preview, async () => {
+        const result = await apply();
+        removeUndo(entry.id);
+        return { undone: entry.label, result };
+      });
     },
   );
 }

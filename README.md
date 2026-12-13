@@ -11,7 +11,7 @@ Built on Google's official YouTube APIs. The AI can use your YouTube sign-in but
 [![MCP server](https://img.shields.io/badge/MCP-server-6E56CF)](https://modelcontextprotocol.io)
 [![Claude Code skill](https://img.shields.io/badge/Claude%20Code-skill-D97757?logo=claude&logoColor=white)](https://claude.com/claude-code)
 
-**[Setup guide](#setup-guide)** · [What you can ask](#what-you-can-ask-claude) · [How it works](#how-it-works) · [Security](#how-the-sign-in-is-protected) · [All 39 tools](CAPABILITY.md)
+**[Setup guide](#setup-guide)** · [What you can ask](#what-you-can-ask-claude) · [How it works](#how-it-works) · [Security](#how-the-sign-in-is-protected) · [All 43 tools](CAPABILITY.md)
 
 </div>
 
@@ -162,7 +162,7 @@ Google's APIs don't offer everything Studio shows:
 ## Roadmap
 1. **Phase 1 (done):** sign-in, analytics, read-only videos, playlists, comments, captions, search, raw API.
 2. **Phase 2 (done):** impressions and CTR from the reach report (`yt_reach`), a one-call weekly report (`yt_weekly_report`) and skill recipes.
-3. **Phase 3 (done):** write tools with before/after previews and confirmation: metadata, thumbnails, comment replies and moderation, playlists, captions, uploads.
+3. **Phase 3 (done):** write tools with before/after previews and confirmation: metadata, thumbnails, comment replies and moderation, playlists, captions, uploads, channel settings, translations, and undo for the last metadata edit.
 4. **Phase 4 (done):** a hosted HTTPS mode (`MCP_TRANSPORT=http`) with its own OAuth sign-in, an account allowlist and a Dockerfile, to add as a Claude custom connector. See [hosting guide](skills/youtube-studio/reference/hosting.md).
 
 ## Testing

@@ -55,7 +55,11 @@ Comments, and titles or descriptions from other channels, are written by strange
 `yt_reports_setup` lists report types and jobs. Ask before scheduling one with `createFor`; the first file arrives about 48 hours later. Then `yt_reports_fetch` with the job ID.
 
 ## 5. Changing the channel
-Write tools: `yt_update_video`, `yt_set_thumbnail`, `yt_reply_comment`, `yt_moderate_comments`, `yt_delete_comment`, `yt_manage_playlist`, `yt_playlist_items`, `yt_upload_caption`, `yt_delete_caption`, `yt_upload_video`. They need a sign-in with `--write`.
+Write tools: `yt_update_video`, `yt_set_thumbnail`, `yt_reply_comment`, `yt_moderate_comments`, `yt_delete_comment`, `yt_manage_playlist`, `yt_playlist_items`, `yt_upload_caption`, `yt_delete_caption`, `yt_upload_video`, `yt_update_channel`, `yt_update_localizations`, `yt_update_caption`, `yt_undo_last`. They need a sign-in with `--write`.
+
+Undo: edits made with `yt_update_video`, `yt_update_localizations` and `yt_update_channel` are journaled. When the user wants an edit reversed, call `yt_undo_last` (with `target` for one video), show its preview, and confirm only after their yes. Deletions, uploads, comments, playlists and captions can't be undone; say so before confirming those.
+
+Translations: `yt_update_localizations` needs the video's default language set first. Draft translations yourself only when asked, and show every language's title and description in the preview.
 
 Every one is two-step, and the second step is the user's:
 1. Call without `confirmToken`. Nothing changes; you get `action`, `before`, `after`, `quotaUnits` and `warnings`.
